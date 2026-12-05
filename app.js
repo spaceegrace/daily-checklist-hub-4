@@ -319,7 +319,7 @@ function renderToday() {
     const active = tasks.filter(t => !t.completed);
     const done = tasks.filter(t => t.completed);
 
-    const input = h('input', { class: 'input grow', type: 'text', placeholder: `Add to ${category}`, 'aria-label': `Add task in ${category}` });
+    const input = h('input', { class: 'input grow', type: 'text', placeholder: `Add to ${category}`, 'aria-label': `Add task in ${category}`, list: suggestionListId(category) });
     const add = () => { if (input.value.trim()) addTask(category, input.value); };
     input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); add(); } });
 
@@ -826,12 +826,42 @@ function renderAll() {
   renderToday();
   renderProgress();
   renderEveningReview();
+  renderPickList();
   if (activeTab === 'history') renderHistory();
+}
+
+// One <datalist> per category so every add box offers a dropdown of options.
+function suggestionListId(category) {
+  const i = CATEGORIES.indexOf(category);
+  return i >= 0 ? `suggest-${i}` : null;
+}
+
+function buildSuggestionLists() {
+  CATEGORIES.forEach(c => document.body.append(
+    h('datalist', { id: suggestionListId(c) }, (SUGGESTIONS[c] || []).map(sug => h('option', { value: sug })))));
+}
+
+// Global form: "Pick a suggested task" dropdown for the chosen category.
+function renderPickList() {
+  const category = $('#globalCategory').value;
+  const pick = $('#globalSuggestion');
+  const have = new Set(state.tasks.filter(t => t.category === category).map(t => t.text.toLowerCase()));
+  const ideas = (SUGGESTIONS[category] || []).filter(sug => !have.has(sug.toLowerCase()));
+  pick.innerHTML = '';
+  pick.append(h('option', { value: '', text: ideas.length ? `Pick a suggested task (${ideas.length})` : 'All suggestions added' }));
+  ideas.forEach(sug => pick.append(h('option', { value: sug, text: sug })));
+  pick.disabled = !ideas.length;
+  $('#globalTaskText').setAttribute('list', suggestionListId(category));
 }
 
 function initEvents() {
   const select = $('#globalCategory');
   CATEGORIES.forEach(c => select.append(h('option', { text: c })));
+  buildSuggestionLists();
+  select.addEventListener('change', renderPickList);
+  $('#globalSuggestion').addEventListener('change', e => {
+    if (e.target.value) addTask(select.value, e.target.value);
+  });
 
   $('#globalAddTaskForm').addEventListener('submit', e => {
     e.preventDefault();
