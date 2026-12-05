@@ -43,7 +43,36 @@
       <main class="card">
         <div id="tasksContainer"></div>
       </main>
-      <p class="muted small">Tasks repeat every day. Each day's checklist and activity are saved to History automatically at midnight.</p>
+
+      <section id="brainDumpCard" class="card" aria-labelledby="brainDumpTitle">
+        <div class="card-head">
+          <h2 id="brainDumpTitle">Brain Dump</h2>
+          <span id="brainDumpStatus" class="muted small" role="status"></span>
+        </div>
+        <textarea id="brainDumpInput" rows="6" class="input textarea" placeholder="Get everything out of your head: ideas, worries, things to remember..." aria-labelledby="brainDumpTitle"></textarea>
+        <div class="button-row">
+          <button id="saveBrainDumpBtn" class="btn small" type="button">Save Brain Dump</button>
+          <button id="clearBrainDumpBtn" class="btn small ghost" type="button">Clear</button>
+        </div>
+      </section>
+
+      <section id="eveningReviewCard" class="card" aria-labelledby="eveningTitle">
+        <div class="card-head">
+          <h2 id="eveningTitle">Evening Review</h2>
+          <div class="evening-percent">
+            <strong id="eveningPercentText">0%</strong>
+            <div class="progress-bar mini"><div id="eveningProgressFill" class="progress-fill"></div></div>
+          </div>
+        </div>
+        <div id="eveningReview"></div>
+        <div class="button-row">
+          <button id="exportEveningBtn" class="btn small" type="button">Export PDF</button>
+          <button id="resetDayBtn" class="btn small danger" type="button">Reset Day (delete completed today)</button>
+          <button id="clearAllBtn" class="btn small danger" type="button">Clear All (delete all tasks)</button>
+          <span id="eveningStatus" class="muted small" role="status"></span>
+        </div>
+      </section>
+      <p class="muted small">Tasks repeat every day. Each day's checklist and activity are saved to History automatically.</p>
     </section>
 
     <!-- ===== History ===== -->
@@ -72,6 +101,7 @@
         <div class="summary-options">
           <label><input type="checkbox" id="optTasks" checked /> Include per-day task details</label>
           <label><input type="checkbox" id="optActivity" /> Include activity log</label>
+          <label><input type="checkbox" id="optBrainDump" /> Include brain dump</label>
         </div>
         <button id="downloadPdf" class="btn" type="button">Download PDF</button>
         <span id="summaryStatus" class="muted small" role="status"></span>

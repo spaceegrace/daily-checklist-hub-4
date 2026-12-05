@@ -97,11 +97,28 @@ label.switch { display: flex; align-items: center; gap: 8px; cursor: pointer; }
 .task-text { flex: 1; cursor: text; overflow-wrap: anywhere; }
 .task-item.completed .task-text { text-decoration: line-through; color: var(--muted); }
 .task-meta { color: var(--muted); font-size: .8rem; }
-.task-actions { display: flex; gap: 6px; opacity: .6; }
-.task-item:hover .task-actions, .task-item:focus-within .task-actions { opacity: 1; }
+.task-actions { display: flex; gap: 6px; }
 .completed-section { margin: 6px 0; }
 .completed-section summary { cursor: pointer; font-weight: 600; font-size: .9rem; color: var(--muted); padding: 4px 0; }
 .add-task-row { margin-top: 8px; }
+
+/* Suggestions */
+.suggestions { margin-top: 8px; }
+.suggestions summary { cursor: pointer; font-size: .85rem; font-weight: 600; color: var(--accent); padding: 2px 0; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.chip {
+  font: inherit; font-size: .85rem; padding: 4px 10px; border-radius: 999px; cursor: pointer;
+  border: 1px dashed var(--accent); background: var(--accent-soft); color: var(--text);
+}
+.chip:hover, .chip:focus-visible { border-style: solid; }
+
+/* Brain dump & evening review */
+.card-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 10px; flex-wrap: wrap; }
+.textarea { width: 100%; resize: vertical; line-height: 1.45; }
+.button-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
+.evening-percent { display: flex; align-items: center; gap: 10px; }
+.progress-bar.mini { width: 140px; }
+#eveningReview h4 { margin-top: 0; }
 
 /* History */
 .day-nav { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
