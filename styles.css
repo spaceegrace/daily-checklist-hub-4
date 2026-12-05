@@ -64,6 +64,8 @@ label.switch { display: flex; align-items: center; gap: 8px; cursor: pointer; }
 /* Cards & controls */
 .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 14px; }
 .form-inline, .add-task-row { display: flex; gap: 8px; align-items: center; }
+#globalAddTaskForm { flex-wrap: wrap; }
+#globalAddTaskForm .input.grow { min-width: 220px; }
 .input {
   padding: 7px 9px; border-radius: 6px; border: 1px solid var(--border);
   background: var(--card); color: var(--text); font: inherit;
