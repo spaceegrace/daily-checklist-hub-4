@@ -18,6 +18,16 @@ const CATEGORIES = [
   'Evening Review'
 ];
 
+// Ready-made tasks offered under each category (tap to add).
+const SUGGESTIONS = {
+  'Morning Routine': ['Make bed', 'Drink a glass of water', 'Take medication', 'Eat breakfast', 'Stretch for 5 minutes', 'Get dressed'],
+  'Top 3 Priorities': ['Most important task of the day', 'Reply to important messages', 'Review calendar and deadlines', 'Finish one big task'],
+  'Focus Blocks': ['25-minute focus session', '45-minute deep work block', 'Phone on Do Not Disturb', 'Take a 5-minute break'],
+  'Homework/Tasks': ['Check assignment due dates', 'Work on homework', 'Study / review notes', 'Pack bag for tomorrow'],
+  'Environment Reset': ['Tidy desk', 'Do the dishes', 'Take out the trash', 'Start a load of laundry', '10-minute tidy'],
+  'Evening Review': ['Journal', "Plan tomorrow's top 3", 'Lay out clothes for tomorrow', 'Screens off before bed']
+};
+
 /* ---------- Date helpers (always local time, never UTC) ---------- */
 
 function pad(n) { return String(n).padStart(2, '0'); }
@@ -60,6 +70,7 @@ function defaultData() {
     version: DATA_VERSION,
     tasks: [],
     history: {},
+    brainDump: '',
     settings: { darkMode: false },
     meta: { lastResetDate: null }
   };
@@ -81,7 +92,9 @@ function migrate(data) {
   const base = defaultData();
   if (!data || typeof data !== 'object') return base;
   const out = {
+    ...data, // keep any fields this version doesn't know about
     version: DATA_VERSION,
+    brainDump: typeof data.brainDump === 'string' ? data.brainDump : '',
     tasks: Array.isArray(data.tasks) ? data.tasks : [],
     history: data.history && typeof data.history === 'object' ? data.history : {},
     settings: Object.assign(base.settings, data.settings || {}),
@@ -117,10 +130,14 @@ function getDay(key) {
 }
 
 // Copy the current checklist into the given day's history entry.
+// Tasks completed that day and later deleted stay in the record.
 function snapshotInto(key) {
-  getDay(key).tasks = state.tasks.map(t => ({
+  const day = getDay(key);
+  const current = new Set(state.tasks.map(t => t.id));
+  const keptCompleted = (day.tasks || []).filter(t => t.completed && !current.has(t.id));
+  day.tasks = state.tasks.map(t => ({
     id: t.id, category: t.category, text: t.text, completed: t.completed, completedAt: t.completedAt
-  }));
+  })).concat(keptCompleted);
 }
 
 function logActivity(type, task, detail) {
@@ -205,6 +222,31 @@ function deleteTask(id) {
   commit();
 }
 
+// Evening Review: delete every task completed today (they stay in History).
+function deleteCompletedToday() {
+  rolloverIfNeeded();
+  const done = state.tasks.filter(t => t.completed);
+  if (!done.length) return;
+  done.forEach(t => logActivity('deleted', t));
+  state.tasks = state.tasks.filter(t => !t.completed);
+  commit();
+}
+
+// Evening Review: delete all tasks (past History is kept).
+function clearAllTasks() {
+  rolloverIfNeeded();
+  if (!state.tasks.length) return;
+  state.tasks.forEach(t => logActivity('deleted', t));
+  state.tasks = [];
+  commit();
+}
+
+let brainDumpTimer = null;
+function saveBrainDump(text) {
+  state.brainDump = text || '';
+  saveData();
+}
+
 function toggleTaskCompletion(id) {
   rolloverIfNeeded();
   const t = state.tasks.find(x => x.id === id);
@@ -250,40 +292,93 @@ function progressBar(percent) {
 
 /* ---------- Today view ---------- */
 
+// Suggestions are shown by default; categories the user collapsed are remembered.
+function suggestionsCollapsed(category) {
+  return (state.settings.collapsedSuggestions || []).includes(category);
+}
+function setSuggestionsCollapsed(category, collapsed) {
+  const list = new Set(state.settings.collapsedSuggestions || []);
+  if (collapsed) list.add(category); else list.delete(category);
+  state.settings.collapsedSuggestions = [...list];
+  saveData();
+}
+
 function renderToday() {
   const container = $('#tasksContainer');
   container.innerHTML = '';
   $('#todayLabel').textContent = formatLongDate(dateKey());
 
-  if (!state.tasks.length) {
-    container.append(h('p', { class: 'empty', text: 'No tasks yet. Add your first one above.' }));
-    return;
-  }
+  // Every category is always listed, plus any custom ones that have tasks.
+  const groups = new Map(CATEGORIES.map(c => [c, []]));
+  state.tasks.forEach(t => {
+    if (!groups.has(t.category)) groups.set(t.category, []);
+    groups.get(t.category).push(t);
+  });
 
-  groupByCategory(state.tasks).forEach(([category, tasks]) => {
+  groups.forEach((tasks, category) => {
     const active = tasks.filter(t => !t.completed);
     const done = tasks.filter(t => t.completed);
 
     const input = h('input', { class: 'input grow', type: 'text', placeholder: `Add to ${category}`, 'aria-label': `Add task in ${category}` });
-    const add = () => { if (input.value.trim()) { addTask(category, input.value); } };
+    const add = () => { if (input.value.trim()) addTask(category, input.value); };
     input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); add(); } });
 
-    const section = h('section', { class: 'category-section', 'aria-label': category },
+    const have = new Set(tasks.map(t => t.text.toLowerCase()));
+    const ideas = (SUGGESTIONS[category] || []).filter(sug => !have.has(sug.toLowerCase()));
+    let suggestions = null;
+    if (ideas.length) {
+      suggestions = h('details', { class: 'suggestions', open: !suggestionsCollapsed(category) },
+        h('summary', { text: `Suggestions (${ideas.length})` }),
+        h('div', { class: 'chips' }, ideas.map(sug =>
+          h('button', { class: 'chip', type: 'button', text: `+ ${sug}`, 'aria-label': `Add "${sug}" to ${category}`, onclick: () => addTask(category, sug) }))));
+      suggestions.addEventListener('toggle', () => {
+        if (suggestions.open === suggestionsCollapsed(category)) setSuggestionsCollapsed(category, !suggestions.open);
+      });
+    }
+
+    let body;
+    if (!tasks.length) body = h('p', { class: 'muted small', text: 'No tasks yet. Add one below or pick a suggestion.' });
+    else if (!active.length) body = h('p', { class: 'muted small', text: 'All done here.' });
+    else body = h('ul', { class: 'task-list' }, active.map(t => renderTaskItem(t)));
+
+    container.append(h('section', { class: 'category-section', 'aria-label': category },
       h('div', { class: 'category-head' },
         h('h3', { text: category }),
-        h('span', { class: 'pill', text: `${done.length}/${tasks.length}` })),
-      active.length
-        ? h('ul', { class: 'task-list' }, active.map(t => renderTaskItem(t)))
-        : h('p', { class: 'muted small', text: 'All done here.' }),
+        tasks.length ? h('span', { class: 'pill', text: `${done.length}/${tasks.length}` }) : null),
+      body,
       done.length
         ? h('details', { class: 'completed-section' },
             h('summary', { text: `Completed (${done.length})` }),
             h('ul', { class: 'task-list' }, done.map(t => renderTaskItem(t))))
         : null,
-      h('div', { class: 'add-task-row' }, input, h('button', { class: 'btn small', type: 'button', text: 'Add', onclick: add }))
-    );
-    container.append(section);
+      h('div', { class: 'add-task-row' }, input, h('button', { class: 'btn small', type: 'button', text: 'Add', onclick: add })),
+      suggestions));
   });
+}
+
+function renderEveningReview() {
+  const { total, completed, percent } = dayStats({ tasks: state.tasks });
+  $('#eveningPercentText').textContent = `${percent}%`;
+  $('#eveningProgressFill').style.width = percent + '%';
+  $('#resetDayBtn').disabled = completed === 0;
+  $('#clearAllBtn').disabled = total === 0;
+
+  const wrap = $('#eveningReview');
+  wrap.innerHTML = '';
+  const done = state.tasks.filter(t => t.completed)
+    .sort((a, b) => (a.completedAt || '').localeCompare(b.completedAt || ''));
+  if (!done.length) {
+    wrap.append(h('p', { class: 'muted small', text: 'No tasks completed yet today.' }));
+    return;
+  }
+  wrap.append(
+    h('h4', { text: `Completed today (${completed} of ${total})` }),
+    h('ul', { class: 'history-list' }, done.map(t =>
+      h('li', { class: 'done' },
+        h('span', { class: 'mark', 'aria-hidden': 'true', text: '✓' }),
+        h('span', { class: 'sr-only', text: 'Done: ' }),
+        h('span', { text: t.text }),
+        h('small', { class: 'muted', text: `${t.category}${t.completedAt ? ' · ' + formatTime(t.completedAt) : ''}` })))));
 }
 
 function renderTaskItem(task) {
@@ -657,6 +752,13 @@ function generatePdf(summary, opts) {
     });
   }
 
+  if (opts.brainDump && opts.brainDump.trim()) {
+    heading('Brain Dump');
+    opts.brainDump.trim().split(/\n/).forEach(line => {
+      if (line.trim()) para(line, 10); else y += 8;
+    });
+  }
+
   // Page numbers
   const pages = doc.getNumberOfPages();
   for (let i = 1; i <= pages; i++) {
@@ -673,21 +775,34 @@ function generatePdf(summary, opts) {
   doc.save(`checklist-summary-${name}.pdf`);
 }
 
-function onDownloadPdf() {
-  const status = $('#summaryStatus');
+function downloadPdf(period, key, opts, status) {
   if (!window.jspdf || !window.jspdf.jsPDF) {
     status.textContent = 'PDF library failed to load (vendor/jspdf.umd.min.js).';
     return;
   }
-  const summary = buildSummary(selectedPeriod(), viewedDay);
+  const summary = buildSummary(period, key);
   if (!summary.days.length) { status.textContent = 'No recorded days in this period.'; return; }
   try {
-    generatePdf(summary, { includeTasks: $('#optTasks').checked, includeActivity: $('#optActivity').checked });
+    generatePdf(summary, opts);
     status.textContent = 'PDF downloaded.';
   } catch (e) {
     console.error(e);
     status.textContent = 'Could not create the PDF.';
   }
+}
+
+function onDownloadPdf() {
+  downloadPdf(selectedPeriod(), viewedDay, {
+    includeTasks: $('#optTasks').checked,
+    includeActivity: $('#optActivity').checked,
+    brainDump: $('#optBrainDump').checked ? state.brainDump : ''
+  }, $('#summaryStatus'));
+}
+
+// Evening Review "Export PDF": today's daily summary plus the brain dump.
+function onExportToday() {
+  snapshotInto(dateKey());
+  downloadPdf('daily', dateKey(), { includeActivity: true, brainDump: state.brainDump }, $('#eveningStatus'));
 }
 
 /* ---------- Tabs ---------- */
@@ -710,6 +825,7 @@ function switchTab(name) {
 function renderAll() {
   renderToday();
   renderProgress();
+  renderEveningReview();
   if (activeTab === 'history') renderHistory();
 }
 
@@ -740,6 +856,38 @@ function initEvents() {
   document.querySelectorAll('input[name="period"]').forEach(r => r.addEventListener('change', renderSummaryRange));
   $('#downloadPdf').addEventListener('click', onDownloadPdf);
 
+  // Brain dump: autosaves as you type; Save/Clear buttons as before.
+  const brain = $('#brainDumpInput');
+  const brainStatus = $('#brainDumpStatus');
+  brain.value = state.brainDump || '';
+  brain.addEventListener('input', () => {
+    brainStatus.textContent = 'Saving...';
+    clearTimeout(brainDumpTimer);
+    brainDumpTimer = setTimeout(() => { saveBrainDump(brain.value); brainStatus.textContent = 'Saved'; }, 600);
+  });
+  $('#saveBrainDumpBtn').addEventListener('click', () => {
+    clearTimeout(brainDumpTimer);
+    saveBrainDump(brain.value);
+    brainStatus.textContent = 'Saved';
+  });
+  $('#clearBrainDumpBtn').addEventListener('click', () => {
+    if (brain.value.trim() && !confirm('Clear your brain dump notes?')) return;
+    clearTimeout(brainDumpTimer);
+    brain.value = '';
+    saveBrainDump('');
+    brainStatus.textContent = 'Cleared';
+  });
+
+  // Evening Review actions
+  $('#exportEveningBtn').addEventListener('click', onExportToday);
+  $('#resetDayBtn').addEventListener('click', () => {
+    const n = state.tasks.filter(t => t.completed).length;
+    if (n && confirm(`Delete the ${n} task${n === 1 ? '' : 's'} completed today? They stay recorded in History.`)) deleteCompletedToday();
+  });
+  $('#clearAllBtn').addEventListener('click', () => {
+    if (state.tasks.length && confirm(`Delete all ${state.tasks.length} tasks? Past History is kept.`)) clearAllTasks();
+  });
+
   const dark = $('#darkModeToggle');
   dark.checked = !!state.settings.darkMode;
   document.body.classList.toggle('dark-mode', dark.checked);
@@ -753,7 +901,10 @@ function initEvents() {
   setInterval(rolloverIfNeeded, 30 * 1000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) rolloverIfNeeded(); });
   window.addEventListener('storage', e => {
-    if (e.key === STORAGE_KEY) { state = loadData(); renderAll(); }
+    if (e.key !== STORAGE_KEY) return;
+    state = loadData();
+    if (document.activeElement !== brain) brain.value = state.brainDump || '';
+    renderAll();
   });
 }
 
