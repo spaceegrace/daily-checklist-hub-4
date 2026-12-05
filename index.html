@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
   <title>Daily Checklist Hub</title>
-  <link rel="stylesheet" href="styles.css?v=3">
+  <link rel="stylesheet" href="styles.css?v=4">
 </head>
 <body>
   <div class="app">
@@ -22,6 +22,7 @@
     <nav class="tabs" role="tablist" aria-label="Views">
       <button class="tab" role="tab" id="tab-today" aria-controls="panel-today" aria-selected="true" data-tab="today">Today</button>
       <button class="tab" role="tab" id="tab-history" aria-controls="panel-history" aria-selected="false" data-tab="history" tabindex="-1">History</button>
+      <button class="tab" role="tab" id="tab-brain" aria-controls="panel-brain" aria-selected="false" data-tab="brain" tabindex="-1">Brain Dump</button>
     </nav>
 
     <!-- ===== Today ===== -->
@@ -45,18 +46,6 @@
         <div id="tasksContainer"></div>
       </main>
 
-      <section id="brainDumpCard" class="card" aria-labelledby="brainDumpTitle">
-        <div class="card-head">
-          <h2 id="brainDumpTitle">Brain Dump</h2>
-          <span id="brainDumpStatus" class="muted small" role="status"></span>
-        </div>
-        <textarea id="brainDumpInput" rows="6" class="input textarea" placeholder="Get everything out of your head: ideas, worries, things to remember..." aria-labelledby="brainDumpTitle"></textarea>
-        <div class="button-row">
-          <button id="saveBrainDumpBtn" class="btn small" type="button">Save Brain Dump</button>
-          <button id="clearBrainDumpBtn" class="btn small ghost" type="button">Clear</button>
-        </div>
-      </section>
-
       <section id="eveningReviewCard" class="card" aria-labelledby="eveningTitle">
         <div class="card-head">
           <h2 id="eveningTitle">Evening Review</h2>
@@ -74,6 +63,27 @@
         </div>
       </section>
       <p class="muted small">Tasks repeat every day. Each day's checklist and activity are saved to History automatically.</p>
+    </section>
+
+    <!-- ===== Brain Dump ===== -->
+    <section id="panel-brain" class="panel" role="tabpanel" aria-labelledby="tab-brain" hidden>
+      <section class="card" aria-labelledby="brainDumpTitle">
+        <div class="card-head">
+          <h2 id="brainDumpTitle">Brain Dump</h2>
+          <span id="brainDumpStatus" class="muted small" role="status"></span>
+        </div>
+        <textarea id="brainDumpInput" rows="7" class="input textarea" placeholder="Get everything out of your head: ideas, worries, things to remember..." aria-labelledby="brainDumpTitle"></textarea>
+        <div class="button-row">
+          <button id="saveBrainDumpBtn" class="btn" type="button">Save note</button>
+          <button id="clearBrainDumpBtn" class="btn ghost" type="button">Clear</button>
+          <span class="muted small">What you type is kept as a draft until you save it. Ctrl/Cmd + Enter also saves.</span>
+        </div>
+      </section>
+
+      <section class="card" aria-labelledby="brainNotesTitle">
+        <h2 id="brainNotesTitle">Saved notes <span id="brainNotesCount" class="muted small"></span></h2>
+        <div id="brainNotesList"></div>
+      </section>
     </section>
 
     <!-- ===== History ===== -->
@@ -102,7 +112,7 @@
         <div class="summary-options">
           <label><input type="checkbox" id="optTasks" checked /> Include per-day task details</label>
           <label><input type="checkbox" id="optActivity" /> Include activity log</label>
-          <label><input type="checkbox" id="optBrainDump" /> Include brain dump</label>
+          <label><input type="checkbox" id="optBrainDump" /> Include Brain Dump notes</label>
         </div>
         <button id="downloadPdf" class="btn" type="button">Download PDF</button>
         <span id="summaryStatus" class="muted small" role="status"></span>
@@ -111,6 +121,6 @@
   </div>
 
   <script src="vendor/jspdf.umd.min.js"></script>
-  <script src="app.js?v=3"></script>
+  <script src="app.js?v=4"></script>
 </body>
 </html>

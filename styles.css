@@ -121,6 +121,13 @@ label.switch { display: flex; align-items: center; gap: 8px; cursor: pointer; }
 .evening-percent { display: flex; align-items: center; gap: 10px; }
 .progress-bar.mini { width: 140px; }
 #eveningReview h4 { margin-top: 0; }
+#brainNotesTitle { margin-bottom: 4px; }
+#brainNotesList h4:first-child { margin-top: 4px; }
+.note { border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; margin: 6px 0; background: var(--soft); }
+.note-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.note time { color: var(--muted); font-size: .8rem; font-weight: 600; }
+.note-text { margin: 4px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.day-notes { margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--border); }
 
 /* History */
 .day-nav { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
