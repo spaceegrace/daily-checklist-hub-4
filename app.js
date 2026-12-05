@@ -690,7 +690,7 @@ function generatePdf(summary, opts) {
   const H = doc.internal.pageSize.getHeight();
   const M = 48;
   const CW = W - M * 2;
-  const ACCENT = [37, 99, 235], MUTED = [107, 114, 128], TEXT = [17, 24, 39], GREEN = [22, 163, 74], LINE = [229, 231, 235];
+  const ACCENT = [214, 51, 127], MUTED = [142, 90, 118], TEXT = [74, 44, 61], GREEN = [42, 125, 56], LINE = [249, 207, 224];
   let y = M;
 
   const setFont = (size, style = 'normal', color = TEXT) => { doc.setFont('helvetica', style); doc.setFontSize(size); doc.setTextColor(...color); };
@@ -711,7 +711,7 @@ function generatePdf(summary, opts) {
     y += 8;
   };
   const bar = (x, yy, w, percent) => {
-    doc.setFillColor(230, 238, 249); doc.roundedRect(x, yy, w, 6, 3, 3, 'F');
+    doc.setFillColor(255, 225, 238); doc.roundedRect(x, yy, w, 6, 3, 3, 'F');
     if (percent > 0) { doc.setFillColor(...ACCENT); doc.roundedRect(x, yy, Math.max(6, w * percent / 100), 6, 3, 3, 'F'); }
   };
   const checkbox = (x, yy, done) => {
@@ -735,7 +735,7 @@ function generatePdf(summary, opts) {
   const gap = 10, tw = (CW - gap * (tiles.length - 1)) / tiles.length;
   tiles.forEach(([label, value], i) => {
     const x = M + i * (tw + gap);
-    doc.setFillColor(243, 246, 252); doc.roundedRect(x, y, tw, 52, 6, 6, 'F');
+    doc.setFillColor(255, 240, 246); doc.roundedRect(x, y, tw, 52, 6, 6, 'F');
     setFont(18, 'bold'); doc.text(value, x + 12, y + 26);
     setFont(8, 'normal', MUTED); doc.text(label.toUpperCase(), x + 12, y + 42);
   });
