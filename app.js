@@ -70,7 +70,8 @@ function defaultData() {
     version: DATA_VERSION,
     tasks: [],
     history: {},
-    brainDump: '',
+    brainDump: '',   // the current, unsaved draft
+    brainNotes: [],  // saved notes: { id, at, text }
     settings: { darkMode: false },
     meta: { lastResetDate: null }
   };
@@ -95,6 +96,7 @@ function migrate(data) {
     ...data, // keep any fields this version doesn't know about
     version: DATA_VERSION,
     brainDump: typeof data.brainDump === 'string' ? data.brainDump : '',
+    brainNotes: Array.isArray(data.brainNotes) ? data.brainNotes.filter(n => n && n.text && n.at) : [],
     tasks: Array.isArray(data.tasks) ? data.tasks : [],
     history: data.history && typeof data.history === 'object' ? data.history : {},
     settings: Object.assign(base.settings, data.settings || {}),
@@ -157,13 +159,24 @@ function commit() {
   renderAll();
 }
 
+function hasDayRecord(key) {
+  const d = state.history[key];
+  return !!(d && ((d.tasks && d.tasks.length) || (d.activity && d.activity.length)));
+}
+
+function noteDay(note) { return dateKey(new Date(note.at)); }
+
+function notesBetween(start, end) {
+  return state.brainNotes
+    .filter(n => { const k = noteDay(n); return k >= start && k <= end; })
+    .sort((a, b) => a.at.localeCompare(b.at));
+}
+
+// Days with a checklist record or a saved brain dump note.
 function recordedDays() {
-  return Object.keys(state.history)
-    .filter(k => {
-      const d = state.history[k];
-      return d && ((d.tasks && d.tasks.length) || (d.activity && d.activity.length));
-    })
-    .sort();
+  const keys = new Set(Object.keys(state.history).filter(hasDayRecord));
+  state.brainNotes.forEach(n => keys.add(noteDay(n)));
+  return [...keys].sort();
 }
 
 function dayStats(day) {
@@ -242,9 +255,50 @@ function clearAllTasks() {
 }
 
 let brainDumpTimer = null;
+// Keeps the draft in the box safe between visits.
 function saveBrainDump(text) {
   state.brainDump = text || '';
   saveData();
+}
+
+// "Save note": store the draft as a dated note and clear the box.
+function saveBrainNote() {
+  const text = (state.brainDump || '').trim();
+  if (!text) return false;
+  state.brainNotes.push({ id: makeId('note-'), at: new Date().toISOString(), text });
+  state.brainDump = '';
+  saveData();
+  renderAll();
+  return true;
+}
+
+function deleteBrainNote(id) {
+  state.brainNotes = state.brainNotes.filter(n => n.id !== id);
+  saveData();
+  renderAll();
+}
+
+function renderBrainNotes() {
+  const list = $('#brainNotesList');
+  const notes = [...state.brainNotes].sort((a, b) => b.at.localeCompare(a.at));
+  $('#brainNotesCount').textContent = notes.length ? `(${notes.length})` : '';
+  list.innerHTML = '';
+  if (!notes.length) {
+    list.append(h('p', { class: 'empty', text: 'No saved notes yet. Write something above and press Save note.' }));
+    return;
+  }
+  let lastDay = null;
+  notes.forEach(n => {
+    const k = noteDay(n);
+    if (k !== lastDay) { list.append(h('h4', { text: formatLongDate(k) })); lastDay = k; }
+    list.append(h('article', { class: 'note' },
+      h('div', { class: 'note-head' },
+        h('time', { datetime: n.at, text: formatTime(n.at) }),
+        h('button', { class: 'btn tiny danger', type: 'button', text: 'Delete', 'aria-label': `Delete note from ${formatTime(n.at)}`, onclick: () => {
+          if (confirm('Delete this note?')) deleteBrainNote(n.id);
+        } })),
+      h('p', { class: 'note-text', text: n.text })));
+  });
 }
 
 function toggleTaskCompletion(id) {
@@ -473,9 +527,10 @@ function renderHistory() {
     h('h2', { text: formatLongDate(viewedDay) }),
     isToday ? h('span', { class: 'pill live', text: 'In progress' }) : null));
 
-  if (!day || (!day.tasks.length && !day.activity.length)) {
+  const dayNotes = notesBetween(viewedDay, viewedDay);
+  if (!hasDayRecord(viewedDay) && !dayNotes.length) {
     box.append(h('p', { class: 'empty', text: 'Nothing was recorded on this day.' }));
-  } else {
+  } else if (hasDayRecord(viewedDay)) {
     const s = dayStats(day);
     box.append(
       h('div', { class: 'day-stats' },
@@ -518,6 +573,13 @@ function renderHistory() {
           renderHistory();
         } })));
     }
+  }
+  if (dayNotes.length) {
+    box.append(h('div', { class: 'day-notes' },
+      h('h3', { text: `Brain Dump notes (${dayNotes.length})` }),
+      dayNotes.map(n => h('article', { class: 'note' },
+        h('time', { datetime: n.at, text: formatTime(n.at) }),
+        h('p', { class: 'note-text', text: n.text })))));
   }
   renderSummaryRange();
 }
@@ -569,7 +631,7 @@ function renderSummaryRange() {
 
 function buildSummary(period, key) {
   const range = periodRange(period, key);
-  const keys = recordedDays().filter(d => d >= range.start && d <= range.end);
+  const keys = Object.keys(state.history).filter(k => hasDayRecord(k) && k >= range.start && k <= range.end).sort();
   const days = keys.map(k => ({ key: k, ...state.history[k], stats: dayStats(state.history[k]) }));
 
   const categories = new Map();
@@ -597,6 +659,7 @@ function buildSummary(period, key) {
 
   return {
     period, range, label: rangeLabel(period, range), days,
+    notes: notesBetween(range.start, range.end),
     totals: {
       daysTracked: days.length,
       total, completed,
@@ -752,10 +815,14 @@ function generatePdf(summary, opts) {
     });
   }
 
-  if (opts.brainDump && opts.brainDump.trim()) {
-    heading('Brain Dump');
-    opts.brainDump.trim().split(/\n/).forEach(line => {
-      if (line.trim()) para(line, 10); else y += 8;
+  if (opts.includeNotes && summary.notes.length) {
+    heading(`Brain Dump notes (${summary.notes.length})`);
+    summary.notes.forEach(n => {
+      ensure(40);
+      const when = summary.period === 'daily' ? formatTime(n.at) : `${formatShortDate(noteDay(n))}, ${formatTime(n.at)}`;
+      para(when, 8, 'bold', MUTED);
+      n.text.split(/\n/).forEach(line => { if (line.trim()) para(line, 10); else y += 6; });
+      y += 8;
     });
   }
 
@@ -781,7 +848,7 @@ function downloadPdf(period, key, opts, status) {
     return;
   }
   const summary = buildSummary(period, key);
-  if (!summary.days.length) { status.textContent = 'No recorded days in this period.'; return; }
+  if (!summary.days.length && !(opts.includeNotes && summary.notes.length)) { status.textContent = 'Nothing recorded in this period.'; return; }
   try {
     generatePdf(summary, opts);
     status.textContent = 'PDF downloaded.';
@@ -795,14 +862,14 @@ function onDownloadPdf() {
   downloadPdf(selectedPeriod(), viewedDay, {
     includeTasks: $('#optTasks').checked,
     includeActivity: $('#optActivity').checked,
-    brainDump: $('#optBrainDump').checked ? state.brainDump : ''
+    includeNotes: $('#optBrainDump').checked
   }, $('#summaryStatus'));
 }
 
-// Evening Review "Export PDF": today's daily summary plus the brain dump.
+// Evening Review "Export PDF": today's daily summary plus today's brain dump notes.
 function onExportToday() {
   snapshotInto(dateKey());
-  downloadPdf('daily', dateKey(), { includeActivity: true, brainDump: state.brainDump }, $('#eveningStatus'));
+  downloadPdf('daily', dateKey(), { includeActivity: true, includeNotes: true }, $('#eveningStatus'));
 }
 
 /* ---------- Tabs ---------- */
@@ -827,6 +894,7 @@ function renderAll() {
   renderProgress();
   renderEveningReview();
   renderPickList();
+  renderBrainNotes();
   if (activeTab === 'history') renderHistory();
 }
 
@@ -886,26 +954,32 @@ function initEvents() {
   document.querySelectorAll('input[name="period"]').forEach(r => r.addEventListener('change', renderSummaryRange));
   $('#downloadPdf').addEventListener('click', onDownloadPdf);
 
-  // Brain dump: autosaves as you type; Save/Clear buttons as before.
+  // Brain dump: the draft autosaves as you type; "Save note" files it below.
   const brain = $('#brainDumpInput');
   const brainStatus = $('#brainDumpStatus');
   brain.value = state.brainDump || '';
   brain.addEventListener('input', () => {
-    brainStatus.textContent = 'Saving...';
+    brainStatus.textContent = 'Saving draft...';
     clearTimeout(brainDumpTimer);
-    brainDumpTimer = setTimeout(() => { saveBrainDump(brain.value); brainStatus.textContent = 'Saved'; }, 600);
+    brainDumpTimer = setTimeout(() => { saveBrainDump(brain.value); brainStatus.textContent = 'Draft saved'; }, 600);
   });
-  $('#saveBrainDumpBtn').addEventListener('click', () => {
+  const saveNote = () => {
     clearTimeout(brainDumpTimer);
     saveBrainDump(brain.value);
-    brainStatus.textContent = 'Saved';
+    if (saveBrainNote()) { brain.value = ''; brainStatus.textContent = 'Note saved'; }
+    else brainStatus.textContent = 'Write something first';
+    brain.focus();
+  };
+  $('#saveBrainDumpBtn').addEventListener('click', saveNote);
+  brain.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); saveNote(); }
   });
   $('#clearBrainDumpBtn').addEventListener('click', () => {
-    if (brain.value.trim() && !confirm('Clear your brain dump notes?')) return;
+    if (brain.value.trim() && !confirm('Clear what you have written? (Saved notes are not affected.)')) return;
     clearTimeout(brainDumpTimer);
     brain.value = '';
     saveBrainDump('');
-    brainStatus.textContent = 'Cleared';
+    brainStatus.textContent = '';
   });
 
   // Evening Review actions
