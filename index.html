@@ -3,89 +3,83 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>Daily Checklist Hub — Tasks Only</title>
+  <title>Daily Checklist Hub</title>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
   <div class="app">
-    <header>
+    <header class="app-header">
       <div>
         <h1>Daily Checklist Hub</h1>
-        <div class="muted">Stay focused — plan, track, and reflect.</div>
+        <div class="muted" id="todayLabel">Stay focused: plan, track, and reflect.</div>
       </div>
-      <div class="row">
-        <label class="switch">
-          <input id="darkModeToggle" type="checkbox" />
-          <span>Dark</span>
-        </label>
-        <div class="card compact">
-          <div id="progressCount">0/0 tasks complete</div>
-          <div id="progressWrap">
-            <div class="progress-bar"><div id="progressBarFill"></div></div>
-            <div id="progressLabel">0%</div>
-          </div>
-        </div>
-      </div>
+      <label class="switch">
+        <input id="darkModeToggle" type="checkbox" />
+        <span>Dark mode</span>
+      </label>
     </header>
 
-    <!-- Global add form -->
-    <div id="globalAddTaskForm" class="card">
-      <div class="form-inline">
-        <select id="globalCategory" class="small-input">
-          <option>Morning Routine</option>
-          <option>Top 3 Priorities</option>
-          <option>Focus Blocks</option>
-          <option>Homework/Tasks</option>
-          <option>Environment Reset</option>
-          <option>Evening Review</option>
-        </select>
-        <input id="globalTaskText" class="small-input" type="text" placeholder="Add a task quickly..." />
-        <button id="globalAddBtn" class="btn">Add Task</button>
-      </div>
-    </div>
+    <nav class="tabs" role="tablist" aria-label="Views">
+      <button class="tab" role="tab" id="tab-today" aria-controls="panel-today" aria-selected="true" data-tab="today">Today</button>
+      <button class="tab" role="tab" id="tab-history" aria-controls="panel-history" aria-selected="false" data-tab="history" tabindex="-1">History</button>
+    </nav>
 
-    <main class="card" style="margin-top:12px;">
-      <div id="tasksContainer">
-        <!-- JS will populate task categories and tasks here -->
+    <!-- ===== Today ===== -->
+    <section id="panel-today" class="panel" role="tabpanel" aria-labelledby="tab-today">
+      <div class="card progress-card">
+        <div class="progress-head">
+          <strong id="progressCount">0/0 tasks complete</strong>
+          <span id="progressLabel">0%</span>
+        </div>
+        <div class="progress-bar"><div id="progressBarFill"></div></div>
       </div>
-    </main>
 
-    <footer class="muted">
-      Focused view: tasks + completed section. Extra widgets removed for clarity.
-    </footer>
+      <form id="globalAddTaskForm" class="card form-inline" autocomplete="off">
+        <select id="globalCategory" class="input" aria-label="Category"></select>
+        <input id="globalTaskText" class="input grow" type="text" placeholder="Add a task..." aria-label="Task text" />
+        <button type="submit" class="btn">Add task</button>
+      </form>
+
+      <main class="card">
+        <div id="tasksContainer"></div>
+      </main>
+      <p class="muted small">Tasks repeat every day. Each day's checklist and activity are saved to History automatically at midnight.</p>
+    </section>
+
+    <!-- ===== History ===== -->
+    <section id="panel-history" class="panel" role="tabpanel" aria-labelledby="tab-history" hidden>
+      <div class="card day-nav">
+        <button id="histPrev" class="btn ghost" type="button" aria-label="Previous recorded day">&larr; Prev</button>
+        <input id="histDate" class="input" type="date" aria-label="Choose a day" />
+        <button id="histNext" class="btn ghost" type="button" aria-label="Next recorded day">Next &rarr;</button>
+        <button id="histToday" class="btn ghost" type="button">Today</button>
+        <span id="histPosition" class="muted small push-right"></span>
+      </div>
+
+      <div id="historyDay" class="card"></div>
+
+      <div class="card summary-card">
+        <h2>Summary PDF <span class="muted small">(optional)</span></h2>
+        <p class="muted small">Builds a report from your saved history around the day you're viewing.</p>
+        <div class="summary-controls">
+          <div class="segmented" role="radiogroup" aria-label="Summary period">
+            <label><input type="radio" name="period" value="daily" checked /><span>Daily</span></label>
+            <label><input type="radio" name="period" value="weekly" /><span>Weekly</span></label>
+            <label><input type="radio" name="period" value="monthly" /><span>Monthly</span></label>
+          </div>
+          <span id="summaryRange" class="summary-range"></span>
+        </div>
+        <div class="summary-options">
+          <label><input type="checkbox" id="optTasks" checked /> Include per-day task details</label>
+          <label><input type="checkbox" id="optActivity" /> Include activity log</label>
+        </div>
+        <button id="downloadPdf" class="btn" type="button">Download PDF</button>
+        <span id="summaryStatus" class="muted small" role="status"></span>
+      </div>
+    </section>
   </div>
 
+  <script src="vendor/jspdf.umd.min.js"></script>
   <script src="app.js"></script>
-  <script>
-    // small helper to prevent form submit jumps if the user presses Enter in the top input
-    const globalFormText = document.getElementById('globalTaskText');
-    if (globalFormText) {
-      globalFormText.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') {
-          e.preventDefault();
-          const btn = document.getElementById('globalAddBtn');
-          if (btn) btn.click();
-        }
-      });
-    }
-
-    // Ensure dark mode toggle applies the .dark-mode class to <body>
-    const darkToggle = document.getElementById('darkModeToggle');
-    if (darkToggle) {
-      darkToggle.addEventListener('change', (e) => {
-        document.body.classList.toggle('dark-mode', e.target.checked);
-        try {
-          const raw = localStorage.getItem('dailyChecklistData');
-          const state = raw ? JSON.parse(raw) : null;
-          if (state && state.settings) {
-            state.settings.darkMode = e.target.checked;
-            localStorage.setItem('dailyChecklistData', JSON.stringify(state));
-          }
-        } catch (err) {
-          // ignore
-        }
-      });
-    }
-  </script>
 </body>
 </html>
